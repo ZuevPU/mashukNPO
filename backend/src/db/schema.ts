@@ -113,6 +113,17 @@ export const exchangeAnswers = pgTable('exchange_answers', {
 });
 
 // ──────────────────────────────────────────────────────
+// 8b. Exchange Assignments (Входящие вопросы для участников)
+// ──────────────────────────────────────────────────────
+export const exchangeAssignments = pgTable('exchange_assignments', {
+  id: serial('id').primaryKey(),
+  questionId: integer('question_id').references(() => exchangeQuestions.id, { onDelete: 'cascade' }).notNull(),
+  assignedUserId: integer('assigned_user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  status: text('status').default('pending').notNull(), // pending | skipped | answered
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// ──────────────────────────────────────────────────────
 // 9. Exchange Reactions (Реакции на ответы)
 // ──────────────────────────────────────────────────────
 export const exchangeReactions = pgTable('exchange_reactions', {
@@ -261,6 +272,18 @@ export const exchangeQuestionsRelations = relations(exchangeQuestions, ({ one, m
     references: [users.id],
   }),
   answers: many(exchangeAnswers),
+  assignments: many(exchangeAssignments),
+}));
+
+export const exchangeAssignmentsRelations = relations(exchangeAssignments, ({ one }) => ({
+  question: one(exchangeQuestions, {
+    fields: [exchangeAssignments.questionId],
+    references: [exchangeQuestions.id],
+  }),
+  assignedUser: one(users, {
+    fields: [exchangeAssignments.assignedUserId],
+    references: [users.id],
+  }),
 }));
 
 export const exchangeAnswersRelations = relations(exchangeAnswers, ({ one, many }) => ({

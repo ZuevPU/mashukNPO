@@ -3,6 +3,12 @@ import { db } from '../db/db.js';
 import { exchangeQuestions, exchangeAnswers, exchangeReactions } from '../db/schema.js';
 import { eq, and, or, desc, SQL } from 'drizzle-orm';
 import { awardPoints } from '../services/points.service.js';
+import { getExchangeAnswerPoints } from '../services/settings.service.js';
+import {
+  getIncomingQuestionForUser,
+  skipIncomingAssignment,
+  markAssignmentAnswered,
+} from '../services/exchange.service.js';
 
 // GET /api/exchange/questions — лента вопросов
 export async function getExchangeQuestions(req: Request, res: Response) {
@@ -167,21 +173,55 @@ export async function answerExchangeQuestion(req: Request, res: Response) {
       answerText: answerText.trim(),
     }).returning();
 
-    // Начисляем баллы за ответ
-    // Читаем настройку баллов за exchange_answer из system_settings или используем 10 по умолчанию
-    const pointsResult = await awardPoints({
+    const exchangePoints = await getExchangeAnswerPoints();
+    await awardPoints({
       userId: user.id,
-      points: 10, // можно сделать настраиваемым
+      points: exchangePoints,
       source: 'exchange_answer',
       sourceId: answer.id,
     });
 
+    await markAssignmentAnswered(questionId, user.id);
+
     return res.status(201).json({
       answer,
-      pointsAwarded: 10,
+      pointsAwarded: exchangePoints,
     });
   } catch (error) {
     console.error('Error answering exchange question:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+// GET /api/exchange/incoming — входящий вопрос для текущего пользователя
+export async function getIncomingExchange(req: Request, res: Response) {
+  try {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    const incoming = await getIncomingQuestionForUser(user.id);
+    return res.json(incoming);
+  } catch (error) {
+    console.error('Error fetching incoming exchange:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+// POST /api/exchange/incoming/:assignmentId/skip — пропустить входящий вопрос
+export async function skipIncomingExchange(req: Request, res: Response) {
+  try {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    const assignmentId = Number(req.params.assignmentId);
+    if (isNaN(assignmentId)) {
+      return res.status(400).json({ error: 'Invalid assignment ID' });
+    }
+
+    const reassigned = await skipIncomingAssignment(assignmentId, user.id);
+    return res.json({ skipped: true, reassigned: !!reassigned });
+  } catch (error) {
+    console.error('Error skipping incoming exchange:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

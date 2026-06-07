@@ -3,10 +3,12 @@ import { db } from '../db/db.js';
 import {
   users, events, tasks, reflectionQuestions,
   taskSubmissions, exchangeQuestions, exchangeAnswers,
-  pointsHistory,
+  pointsHistory, broadcasts, systemSettings,
 } from '../db/schema.js';
 import { eq, and, desc } from 'drizzle-orm';
 import { adjustPointsManually } from '../services/points.service.js';
+import { invalidateSettingsCache } from '../services/settings.service.js';
+import { assignQuestionToUser } from '../services/exchange.service.js';
 import { Parser } from '@json2csv/plainjs';
 
 /**
@@ -101,6 +103,13 @@ export async function deleteTask(req: Request, res: Response) {
 // REFLECTION QUESTIONS CRUD
 // ──────────────────────────────────────────────
 
+export async function getAllReflectionQuestions(_req: Request, res: Response) {
+  const questions = await db.query.reflectionQuestions.findMany({
+    orderBy: [desc(reflectionQuestions.publishTime)],
+  });
+  return res.json(questions);
+}
+
 export async function createReflectionQuestion(req: Request, res: Response) {
   const { text, type, track, publishTime, points } = req.body;
   if (!text || !type || !publishTime) {
@@ -111,6 +120,31 @@ export async function createReflectionQuestion(req: Request, res: Response) {
     publishTime: new Date(publishTime), points: points || 10,
   }).returning();
   return res.status(201).json(question);
+}
+
+export async function updateReflectionQuestion(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  const data = req.body;
+  if (data.publishTime) data.publishTime = new Date(data.publishTime);
+  const [question] = await db.update(reflectionQuestions)
+    .set(data)
+    .where(eq(reflectionQuestions.id, id))
+    .returning();
+  if (!question) return res.status(404).json({ error: 'Question not found' });
+  return res.json(question);
+}
+
+export async function deleteReflectionQuestion(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  await db.delete(reflectionQuestions).where(eq(reflectionQuestions.id, id));
+  return res.json({ success: true });
+}
+
+export async function getAllTasks(_req: Request, res: Response) {
+  const allTasks = await db.query.tasks.findMany({
+    orderBy: [desc(tasks.createdAt)],
+  });
+  return res.json(allTasks);
 }
 
 // ──────────────────────────────────────────────
@@ -192,6 +226,11 @@ export async function moderateExchangeQuestion(req: Request, res: Response) {
     .set({ status })
     .where(eq(exchangeQuestions.id, id))
     .returning();
+
+  if (status === 'approved' && question) {
+    await assignQuestionToUser(question.id);
+  }
+
   return res.json(question);
 }
 
@@ -215,6 +254,70 @@ export async function manualAdjustPoints(req: Request, res: Response) {
   } catch (error: any) {
     return res.status(400).json({ error: error.message });
   }
+}
+
+// ──────────────────────────────────────────────
+// BROADCASTS
+// ──────────────────────────────────────────────
+
+export async function createBroadcast(req: Request, res: Response) {
+  const { text, image, targetType, targetTracks, targetUserId, scheduledAt } = req.body;
+  if (!text || !targetType) {
+    return res.status(400).json({ error: 'text and targetType are required' });
+  }
+  if (!['all', 'track', 'user'].includes(targetType)) {
+    return res.status(400).json({ error: 'targetType must be all, track, or user' });
+  }
+  const [broadcast] = await db.insert(broadcasts).values({
+    text,
+    image: image || null,
+    targetType,
+    targetTracks: targetTracks || null,
+    targetUserId: targetUserId || null,
+    scheduledAt: scheduledAt ? new Date(scheduledAt) : new Date(),
+  }).returning();
+  return res.status(201).json(broadcast);
+}
+
+export async function getAllBroadcasts(_req: Request, res: Response) {
+  const allBroadcasts = await db.query.broadcasts.findMany({
+    orderBy: [desc(broadcasts.createdAt)],
+  });
+  return res.json(allBroadcasts);
+}
+
+// ──────────────────────────────────────────────
+// SYSTEM SETTINGS
+// ──────────────────────────────────────────────
+
+export async function getSystemSettings(_req: Request, res: Response) {
+  const settings = await db.query.systemSettings.findMany();
+  const result: Record<string, unknown> = {};
+  for (const s of settings) {
+    result[s.key] = s.value;
+  }
+  return res.json(result);
+}
+
+export async function updateSystemSettings(req: Request, res: Response) {
+  const { settings } = req.body;
+  if (!settings || typeof settings !== 'object') {
+    return res.status(400).json({ error: 'settings object is required' });
+  }
+  for (const [key, value] of Object.entries(settings)) {
+    const existing = await db.query.systemSettings.findFirst({
+      where: eq(systemSettings.key, key),
+    });
+    if (existing) {
+      await db.update(systemSettings)
+        .set({ value, updatedAt: new Date() })
+        .where(eq(systemSettings.key, key));
+    } else {
+      await db.insert(systemSettings).values({ key, value });
+    }
+  }
+  invalidateSettingsCache();
+  return res.json({ success: true });
 }
 
 // ──────────────────────────────────────────────

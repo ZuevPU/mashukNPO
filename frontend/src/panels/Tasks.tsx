@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Panel, Div, Text, Button, Input, Card } from '@vkontakte/vkui';
 import { getTasks, submitTask } from '../api/client';
 
@@ -6,12 +6,25 @@ interface Props {
   id: string;
 }
 
+const MAX_PHOTOS = 3;
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 export const Tasks: React.FC<Props> = ({ id }) => {
   const [tasks, setTasks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [answerText, setAnswerText] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!selectedTask) loadTasks();
@@ -29,12 +42,34 @@ export const Tasks: React.FC<Props> = ({ id }) => {
     }
   };
 
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const remaining = MAX_PHOTOS - photos.length;
+    const toAdd = files.slice(0, remaining);
+    try {
+      const encoded = await Promise.all(toAdd.map(fileToBase64));
+      setPhotos((prev) => [...prev, ...encoded].slice(0, MAX_PHOTOS));
+    } catch (err) {
+      console.error('Photo encode error:', err);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const removePhoto = (index: number) => {
+    setPhotos((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleSubmit = async () => {
     if (!answerText.trim() || !selectedTask) return;
     setSending(true);
     try {
-      await submitTask(selectedTask.id, { answerText: answerText.trim() });
+      await submitTask(selectedTask.id, {
+        answerText: answerText.trim(),
+        photos: photos.length > 0 ? photos : undefined,
+      });
       setAnswerText('');
+      setPhotos([]);
       setSelectedTask(null);
       loadTasks();
     } catch (e) {
@@ -61,7 +96,7 @@ export const Tasks: React.FC<Props> = ({ id }) => {
           <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>Задание</div>
         </div>
         <Div style={{ background: '#f2f3f9', minHeight: 'calc(100vh - 130px)' }}>
-          <Button mode="link" size="s" onClick={() => setSelectedTask(null)} style={{ marginBottom: 10, color: '#3b4ec0' }}>
+          <Button mode="link" size="s" onClick={() => { setSelectedTask(null); setPhotos([]); }} style={{ marginBottom: 10, color: '#3b4ec0' }}>
             ← Назад к списку
           </Button>
 
@@ -93,11 +128,54 @@ export const Tasks: React.FC<Props> = ({ id }) => {
               placeholder="Твой ответ..."
               style={{ minHeight: 60 }}
             />
-            <div style={{
-              fontSize: 8, color: '#888', marginTop: 5, marginBottom: 7,
-            }}>
-              Поддерживается прикрепление фото (jpg, png, до 3 шт.) — скоро
+
+            <div style={{ marginTop: 8, marginBottom: 7 }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                style={{ display: 'none' }}
+                onChange={handlePhotoSelect}
+              />
+              {photos.length < MAX_PHOTOS && (
+                <Button
+                  mode="secondary"
+                  size="s"
+                  stretched
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  📷 Прикрепить фото ({photos.length}/{MAX_PHOTOS})
+                </Button>
+              )}
+              {photos.length > 0 && (
+                <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                  {photos.map((photo, i) => (
+                    <div key={i} style={{ position: 'relative' }}>
+                      <img
+                        src={photo}
+                        alt={`Фото ${i + 1}`}
+                        style={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 6 }}
+                      />
+                      <button
+                        onClick={() => removePhoto(i)}
+                        style={{
+                          position: 'absolute', top: -4, right: -4,
+                          background: '#e74c3c', color: '#fff', border: 'none',
+                          borderRadius: '50%', width: 18, height: 18, fontSize: 10, cursor: 'pointer',
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{ fontSize: 8, color: '#888', marginTop: 5 }}>
+                jpg, png, webp — до {MAX_PHOTOS} шт.
+              </div>
             </div>
+
             <Button
               stretched
               size="l"
@@ -158,9 +236,7 @@ export const Tasks: React.FC<Props> = ({ id }) => {
                         </div>
                       )}
                       {task.deadline && (
-                        <div style={{
-                          fontSize: 8, color: '#888',
-                        }}>
+                        <div style={{ fontSize: 8, color: '#888' }}>
                           до {new Date(task.deadline).toLocaleDateString('ru-RU')}
                         </div>
                       )}

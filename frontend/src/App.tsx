@@ -21,12 +21,19 @@ import { Checkins } from './panels/Checkins';
 import { NfoDayReflection } from './panels/NfoDayReflection';
 import { SelfDiagnostic } from './panels/SelfDiagnostic';
 import { Settings } from './panels/Settings';
+import { ReflectionLevel } from './panels/ReflectionLevel';
 import { AdminDashboard } from './panels/admin/AdminDashboard';
 import { AdminUsers } from './panels/admin/AdminUsers';
 import { AdminEvents } from './panels/admin/AdminEvents';
+import { AdminTasks } from './panels/admin/AdminTasks';
+import { AdminExchange } from './panels/admin/AdminExchange';
+import { AdminReflections } from './panels/admin/AdminReflections';
+import { AdminBroadcasts } from './panels/admin/AdminBroadcasts';
+import { AdminSettings } from './panels/admin/AdminSettings';
 import { AdminPanel } from './panels/admin/AdminPanel';
 import { useStore } from './store/userStore';
-import { getMyProfile } from './api/client';
+import { getMyProfile, setVkLaunchParams } from './api/client';
+import { requestVkUserInfo } from './lib/vkBridge';
 
 const MAIN_TABS = [
   { id: 'home', label: 'Главная', icon: '🏠' },
@@ -37,6 +44,12 @@ const MAIN_TABS = [
 ] as const;
 
 type TabId = typeof MAIN_TABS[number]['id'];
+
+const EXTRA_PANELS = [
+  'rating', 'checkins', 'nfoDay', 'diagnostic', 'settings', 'reflectionLevel',
+  'admin', 'adminDashboard', 'adminUsers', 'adminEvents', 'adminTasks',
+  'adminReflections', 'adminExchange', 'adminBroadcasts', 'adminSettings',
+];
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return Promise.race([
@@ -50,16 +63,23 @@ function App() {
   const [activeExtraPanel, setActiveExtraPanel] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [vkInitialName, setVkInitialName] = useState<{ firstName: string; lastName?: string } | null>(null);
   const setUser = useStore((s) => s.setUser);
   const setLoading = useStore((s) => s.setLoading);
 
   useEffect(() => {
     async function init() {
       try {
-        // VK Bridge отвечает только внутри VK (iframe/WebView).
-        // В обычном браузере send('VKWebAppInit') зависает навсегда.
         if (bridge.isEmbedded()) {
           await bridge.send('VKWebAppInit');
+          try {
+            const launchParams = await bridge.send('VKWebAppGetLaunchParams');
+            setVkLaunchParams(launchParams as Record<string, string | number | boolean>);
+            const vkInfo = await requestVkUserInfo();
+            if (vkInfo) setVkInitialName(vkInfo);
+          } catch (e) {
+            console.warn('Could not get VK launch params:', e);
+          }
         }
         const profile = await withTimeout(getMyProfile(), 10000, 'Превышено время ожидания ответа сервера');
         setUser(profile);
@@ -103,7 +123,7 @@ function App() {
         <SplitLayout>
           <SplitCol>
             <View activePanel="onboarding">
-              <Onboarding id="onboarding" onComplete={handleOnboardingComplete} />
+              <Onboarding id="onboarding" onComplete={handleOnboardingComplete} initialVkName={vkInitialName} />
             </View>
           </SplitCol>
         </SplitLayout>
@@ -111,7 +131,6 @@ function App() {
     );
   }
 
-  // Если активна доп панель (Рейтинг, Чекины, Админка и т.д.) — показываем как отдельный View
   if (activeExtraPanel) {
     const extraViews: Record<string, React.ReactNode> = {
       rating: <Rating id="rating" />,
@@ -119,11 +138,20 @@ function App() {
       nfoDay: <NfoDayReflection id="nfoDay" />,
       diagnostic: <SelfDiagnostic id="diagnostic" />,
       settings: <Settings id="settings" />,
+      reflectionLevel: <ReflectionLevel id="reflectionLevel" />,
       admin: <AdminPanel id="admin" onNavigate={(p) => setActiveExtraPanel(p)} />,
       adminDashboard: <AdminDashboard id="adminDashboard" />,
       adminUsers: <AdminUsers id="adminUsers" />,
       adminEvents: <AdminEvents id="adminEvents" />,
+      adminTasks: <AdminTasks id="adminTasks" />,
+      adminReflections: <AdminReflections id="adminReflections" />,
+      adminExchange: <AdminExchange id="adminExchange" />,
+      adminBroadcasts: <AdminBroadcasts id="adminBroadcasts" />,
+      adminSettings: <AdminSettings id="adminSettings" />,
     };
+
+    const panelContent = extraViews[activeExtraPanel];
+    const isAdminSubPanel = activeExtraPanel.startsWith('admin') && activeExtraPanel !== 'admin';
 
     return (
       <AppRoot>
@@ -136,11 +164,17 @@ function App() {
                   background: '#fff', borderBottom: '0.5px solid #eaeaea', cursor: 'pointer',
                   fontSize: 12, color: '#3b4ec0', fontWeight: 600,
                 }}
-                onClick={() => setActiveExtraPanel(null)}
+                onClick={() => setActiveExtraPanel(isAdminSubPanel ? 'admin' : null)}
               >
                 ← Назад
               </div>
-              {extraViews[activeExtraPanel] as any}
+              {panelContent ? (
+                <>{panelContent}</>
+              ) : (
+                <div style={{ padding: 20, textAlign: 'center', color: '#888' }}>
+                  Раздел в разработке
+                </div>
+              )}
             </View>
           </SplitCol>
         </SplitLayout>
@@ -173,8 +207,7 @@ function App() {
               <Home
                 id="home"
                 onNavigate={(panel) => {
-                  const extraPanels = ['rating', 'checkins', 'nfoDay', 'diagnostic', 'settings'];
-                  if (extraPanels.includes(panel)) {
+                  if (EXTRA_PANELS.includes(panel)) {
                     handleExtraPanel(panel);
                   } else {
                     setActiveTab(panel as TabId);

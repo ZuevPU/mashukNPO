@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import bridge from '@vkontakte/vk-bridge';
 import { Panel, PanelHeader, Button, Input, Card, Div, Text, Headline } from '@vkontakte/vkui';
 import { updateMyProfile, getMyProfile } from '../api/client';
 import { useStore } from '../store/userStore';
+import { requestVkUserInfo, requestMessagesFromGroup } from '../lib/vkBridge';
 
 const TRACKS = [
   'Просветительские программы',
@@ -14,15 +16,32 @@ const TRACKS = [
 interface Props {
   id: string;
   onComplete: () => void;
+  initialVkName?: { firstName: string; lastName?: string } | null;
 }
 
-export const Onboarding: React.FC<Props> = ({ id, onComplete }) => {
+export const Onboarding: React.FC<Props> = ({ id, onComplete, initialVkName }) => {
   const [step, setStep] = useState<'welcome' | 'registration'>('welcome');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [selectedTrack, setSelectedTrack] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const setUser = useStore((s) => s.setUser);
+
+  useEffect(() => {
+    async function loadVkName() {
+      const info = initialVkName || await requestVkUserInfo();
+      if (info?.firstName) setFirstName(info.firstName);
+      if (info?.lastName) setLastName(info.lastName);
+    }
+    loadVkName();
+  }, [initialVkName]);
+
+  const handleStartRegistration = async () => {
+    if (bridge.isEmbedded()) {
+      await requestMessagesFromGroup();
+    }
+    setStep('registration');
+  };
 
   const handleRegister = async () => {
     if (!firstName.trim() || !selectedTrack) return;
@@ -57,7 +76,7 @@ export const Onboarding: React.FC<Props> = ({ id, onComplete }) => {
           color: '#fff',
         }}>
           <Headline level="1" style={{ marginBottom: 8, textAlign: 'center' }}>
-            Привет! 👋
+            Привет{firstName ? `, ${firstName}` : ''}! 👋
           </Headline>
           <Text style={{
             fontSize: 12, textAlign: 'center', lineHeight: 1.6, marginBottom: 12,
@@ -90,7 +109,7 @@ export const Onboarding: React.FC<Props> = ({ id, onComplete }) => {
               width: '100%', marginTop: 'auto', borderColor: 'rgba(255,255,255,0.5)',
               color: '#fff', borderRadius: 14, padding: 12,
             }}
-            onClick={() => setStep('registration')}
+            onClick={handleStartRegistration}
           >
             Начать регистрацию
           </Button>

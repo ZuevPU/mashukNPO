@@ -42,7 +42,7 @@ function parseVkLaunchParams(req: Request): Record<string, string> {
       }
     }
     if (Object.keys(vkParams).length > 0) {
-      return vkParams;
+      return normalizeVkParams(vkParams);
     }
     return {};
   }
@@ -57,7 +57,18 @@ function parseVkLaunchParams(req: Request): Record<string, string> {
       params[key] = rest.join('=');
     }
   }
-  return params;
+  return normalizeVkParams(params);
+}
+
+function normalizeVkParams(params: Record<string, string>): Record<string, string> {
+  const normalized: Record<string, string> = { ...params };
+  for (const [key, val] of Object.entries(params)) {
+    if (key.startsWith('vk_')) {
+      const shortKey = key.slice(3);
+      if (!normalized[shortKey]) normalized[shortKey] = val;
+    }
+  }
+  return normalized;
 }
 
 /**
@@ -65,10 +76,34 @@ function parseVkLaunchParams(req: Request): Record<string, string> {
  * VK подписывает параметры секретным ключом приложения.
  */
 function verifyVkSign(params: Record<string, string>, appSecret: string): boolean {
-  // В продакшене нужно проверить sign
-  // sign = base64(hmac_sha256(list_of_params, app_secret))
-  // Пока пропускаем для разработки
-  return true;
+  if (!appSecret) {
+    return process.env.NODE_ENV !== 'production';
+  }
+
+  const receivedSign = params.sign || params.vk_sign;
+  if (!receivedSign) return false;
+
+  const forSign: Record<string, string> = {};
+  for (const [key, val] of Object.entries(params)) {
+    if (key === 'sign' || key === 'vk_sign' || key === 'vk_access_token_settings') continue;
+    const signKey = key.startsWith('vk_') ? key : `vk_${key}`;
+    forSign[signKey] = val;
+  }
+
+  const queryString = Object.keys(forSign)
+    .sort()
+    .map((key) => `${key}=${forSign[key]}`)
+    .join('&');
+
+  const computed = crypto
+    .createHmac('sha256', appSecret)
+    .update(queryString)
+    .digest('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+  return computed === receivedSign;
 }
 
 /**
@@ -118,9 +153,8 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     }
 
     // Продакшн-режим: парсим параметры VK
-    const vkUserId = Number(params.user_id);
-    const vkAppId = params.app_id;
-    const vkSign = params.sign;
+    const vkUserId = Number(params.vk_user_id || params.user_id);
+    const vkSign = params.sign || params.vk_sign;
     const vkIsAdmin = params.is_admin === '1';
 
     // Верифицируем подпись

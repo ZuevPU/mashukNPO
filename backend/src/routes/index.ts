@@ -9,6 +9,7 @@ import checkinsRoutes from './checkins.routes.js';
 import nfoDayRoutes from './nfoDay.routes.js';
 import diagnosticsRoutes from './diagnostics.routes.js';
 import adminRoutes from './admin.routes.js';
+import pointsRoutes from './points.routes.js';
 
 const router = Router();
 
@@ -22,6 +23,7 @@ router.use('/rating', ratingRoutes);
 router.use('/checkins', checkinsRoutes);
 router.use('/nfo-day', nfoDayRoutes);
 router.use('/diagnostics', diagnosticsRoutes);
+router.use('/points', pointsRoutes);
 
 // Административные роуты
 router.use('/admin', adminRoutes);

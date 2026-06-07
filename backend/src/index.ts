@@ -8,7 +8,20 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 // Middleware
-app.use(cors());
+const corsOrigins = process.env.CORS_ORIGINS?.split(',').filter(Boolean);
+app.use(
+  cors(
+    corsOrigins?.length
+      ? { origin: corsOrigins }
+      : {
+          origin: [
+            /^https:\/\/.*\.vk\.com$/,
+            /^https:\/\/.*\.userapi\.com$/,
+            /^http:\/\/localhost(:\d+)?$/,
+          ],
+        }
+  )
+);
 app.use(express.json({ limit: '10mb' })); // для фото base64
 
 // Health check (без авторизации)

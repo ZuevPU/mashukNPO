@@ -4,11 +4,14 @@ import {
   requireAdmin,
   getAllUsers,
   createEvent, updateEvent, deleteEvent,
-  createTask, updateTask, deleteTask,
-  createReflectionQuestion,
+  createTask, updateTask, deleteTask, getAllTasks,
+  getAllReflectionQuestions, createReflectionQuestion,
+  updateReflectionQuestion, deleteReflectionQuestion,
   getPendingSubmissions, reviewSubmission,
   getPendingExchangeQuestions, moderateExchangeQuestion,
   manualAdjustPoints,
+  createBroadcast, getAllBroadcasts,
+  getSystemSettings, updateSystemSettings,
   exportCsv,
 } from '../controllers/admin.controller.js';
 
@@ -27,12 +30,16 @@ router.patch('/events/:id', updateEvent);
 router.delete('/events/:id', deleteEvent);
 
 // ── Tasks CRUD ──
+router.get('/tasks', getAllTasks);
 router.post('/tasks', createTask);
 router.patch('/tasks/:id', updateTask);
 router.delete('/tasks/:id', deleteTask);
 
 // ── Reflections ──
+router.get('/reflections', getAllReflectionQuestions);
 router.post('/reflections', createReflectionQuestion);
+router.patch('/reflections/:id', updateReflectionQuestion);
+router.delete('/reflections/:id', deleteReflectionQuestion);
 
 // ── Task submissions review ──
 router.get('/submissions/pending', getPendingSubmissions);
@@ -44,6 +51,14 @@ router.patch('/exchange/:id/moderate', moderateExchangeQuestion);
 
 // ── Points manual ──
 router.post('/points/adjust', manualAdjustPoints);
+
+// ── Broadcasts ──
+router.get('/broadcasts', getAllBroadcasts);
+router.post('/broadcasts', createBroadcast);
+
+// ── System Settings ──
+router.get('/settings', getSystemSettings);
+router.patch('/settings', updateSystemSettings);
 
 // ── Export ──
 router.get('/export/:entity', exportCsv);

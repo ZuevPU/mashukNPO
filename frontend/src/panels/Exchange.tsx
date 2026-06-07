@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Panel, Div, Text, Button, Input, Card } from '@vkontakte/vkui';
 import {
+  getIncomingExchange,
+  skipIncomingExchange,
   getExchangeQuestions,
   createExchangeQuestion,
   getExchangeQuestionDetail,
@@ -19,12 +21,26 @@ export const Exchange: React.FC<Props> = ({ id }) => {
   const [questionScope, setQuestionScope] = useState<'all' | 'track'>('all');
   const [selectedQuestion, setSelectedQuestion] = useState<any>(null);
   const [answerText, setAnswerText] = useState('');
+  const [incoming, setIncoming] = useState<any>(null);
+  const [incomingAnswer, setIncomingAnswer] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    if (!selectedQuestion) loadQuestions();
+    if (!selectedQuestion) {
+      loadQuestions();
+      loadIncoming();
+    }
   }, [filter, selectedQuestion]);
+
+  const loadIncoming = async () => {
+    try {
+      const data = await getIncomingExchange();
+      setIncoming(data?.questionId ? data : null);
+    } catch (e) {
+      console.error('Load incoming error:', e);
+    }
+  };
 
   const loadQuestions = async () => {
     setLoading(true);
@@ -59,6 +75,36 @@ export const Exchange: React.FC<Props> = ({ id }) => {
       setSelectedQuestion(detail);
     } catch (e) {
       console.error('Load question detail error:', e);
+    }
+  };
+
+  const handleIncomingAnswer = async () => {
+    if (!incomingAnswer.trim() || !incoming) return;
+    setSending(true);
+    try {
+      await answerExchangeQuestion(incoming.questionId, incomingAnswer);
+      setIncomingAnswer('');
+      setIncoming(null);
+      loadQuestions();
+      loadIncoming();
+    } catch (e) {
+      console.error('Incoming answer error:', e);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSkipIncoming = async () => {
+    if (!incoming?.assignmentId) return;
+    setSending(true);
+    try {
+      await skipIncomingExchange(incoming.assignmentId);
+      setIncomingAnswer('');
+      loadIncoming();
+    } catch (e) {
+      console.error('Skip incoming error:', e);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -178,6 +224,42 @@ export const Exchange: React.FC<Props> = ({ id }) => {
       </div>
 
       <Div style={{ background: '#f2f3f9', display: 'flex', flexDirection: 'column', gap: 9, minHeight: 'calc(100vh - 130px)' }}>
+        {incoming && (
+          <Card style={{ padding: '11px 13px', border: '1.5px solid #3b4ec0' }}>
+            <div style={{ fontSize: 9, fontWeight: 700, color: '#3b4ec0', marginBottom: 5 }}>
+              Входящий вопрос для тебя
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 600, lineHeight: 1.4, marginBottom: 4 }}>{incoming.text}</div>
+            <div style={{ fontSize: 9, color: '#888', marginBottom: 8 }}>
+              от {incoming.author?.firstName} · {incoming.author?.track || 'участник'}
+            </div>
+            <Input
+              value={incomingAnswer}
+              onChange={(e) => setIncomingAnswer(e.target.value)}
+              placeholder="Твой ответ..."
+            />
+            <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
+              <Button
+                size="s"
+                mode="outline"
+                style={{ flex: 1 }}
+                disabled={sending}
+                onClick={handleSkipIncoming}
+              >
+                Пропустить
+              </Button>
+              <Button
+                size="s"
+                style={{ flex: 2, background: '#3b4ec0' }}
+                disabled={!incomingAnswer.trim() || sending}
+                onClick={handleIncomingAnswer}
+              >
+                Ответить
+              </Button>
+            </div>
+          </Card>
+        )}
+
         {/* Форма вопроса */}
         {showAskForm ? (
           <Card style={{ padding: '11px 13px' }}>

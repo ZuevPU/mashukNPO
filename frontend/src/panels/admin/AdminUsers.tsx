@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Panel, PanelHeader, Card, Div, Text, Button, Input, Select } from '@vkontakte/vkui';
+import { Panel, PanelHeader, Card, Div, Text, Button } from '@vkontakte/vkui';
+import { adminGetUsers, adminAdjustPoints } from '../../api/client';
+
+const TRACKS = [
+  { label: 'Все треки', value: '' },
+  { label: 'НФО и образование', value: 'НФО и образование' },
+  { label: 'НФО и молодёжная политика', value: 'НФО и молодёжная политика' },
+  { label: 'НФО и социальное проектирование', value: 'НФО и социальное проектирование' },
+  { label: 'НФО и предпринимательство', value: 'НФО и предпринимательство' },
+  { label: 'НФО и волонтёрство', value: 'НФО и волонтёрство' },
+];
 
 export const AdminUsers: React.FC<{ id: string }> = ({ id }) => {
   const [users, setUsers] = useState<any[]>([]);
@@ -12,8 +22,7 @@ export const AdminUsers: React.FC<{ id: string }> = ({ id }) => {
 
   const loadUsers = async () => {
     try {
-      const data = await fetch('/api/admin/users').then((r) => r.json());
-      setUsers(Array.isArray(data) ? data : []);
+      setUsers(await adminGetUsers());
     } catch (e) {
       console.error('Load users error:', e);
     } finally {
@@ -21,22 +30,41 @@ export const AdminUsers: React.FC<{ id: string }> = ({ id }) => {
     }
   };
 
-  const filtered = users.filter((u) =>
-    !filter || u.track === filter || filter === 'all'
-  );
+  const filtered = filter
+    ? users.filter((u) => u.track === filter)
+    : users;
+
+  const handleAdjustPoints = async (userId: number) => {
+    const points = Number(prompt('Корректировка баллов (+/-):', '10'));
+    if (isNaN(points)) return;
+    const comment = prompt('Комментарий (обязательно):');
+    if (!comment) return;
+    try {
+      await adminAdjustPoints({ userId, points, comment });
+      loadUsers();
+    } catch (e) {
+      console.error('Adjust points error:', e);
+    }
+  };
 
   return (
     <Panel id={id}>
-      <PanelHeader>👥 Участники ({users.length})</PanelHeader>
+      <PanelHeader>👥 Участники ({filtered.length})</PanelHeader>
       <Div>
-        <Text style={{ fontSize: 10, marginBottom: 8 }}>
-          Всего зарегистрировано: {users.length}
-        </Text>
+        <select
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', marginBottom: 10, fontSize: 12 }}
+        >
+          {TRACKS.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
 
         {loading ? (
           <Text style={{ textAlign: 'center', color: '#888' }}>Загрузка...</Text>
         ) : (
-          users.map((u: any) => (
+          filtered.map((u: any) => (
             <Card key={u.id} style={{ padding: '9px 11px', marginBottom: 6 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                 <div style={{
@@ -58,8 +86,13 @@ export const AdminUsers: React.FC<{ id: string }> = ({ id }) => {
                   {u.points} б.
                 </div>
               </div>
-              <div style={{ fontSize: 9, color: '#aaa', marginTop: 4 }}>
-                VK ID: {u.vkId} · Ур. рефлексии: {u.reflectionLevel}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                <div style={{ fontSize: 9, color: '#aaa' }}>
+                  VK ID: {u.vkId} · Ур. рефлексии: {u.reflectionLevel}
+                </div>
+                <Button mode="link" size="s" onClick={() => handleAdjustPoints(u.id)}>
+                  ± баллы
+                </Button>
               </div>
             </Card>
           ))

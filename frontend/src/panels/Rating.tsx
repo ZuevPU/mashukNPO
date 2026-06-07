@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Panel, Div, Text, Button, Card } from '@vkontakte/vkui';
 import { useStore } from '../store/userStore';
-import { getTrackRating, getAllRating, getMyRating } from '../api/client';
+import { getTrackRating, getAllRating, getMyRating, getPointsHistory } from '../api/client';
 
 interface Props {
   id: string;
@@ -12,6 +12,7 @@ export const Rating: React.FC<Props> = ({ id }) => {
   const [tab, setTab] = useState<'track' | 'all'>('track');
   const [rating, setRating] = useState<any>(null);
   const [myPos, setMyPos] = useState<any>(null);
+  const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -21,12 +22,14 @@ export const Rating: React.FC<Props> = ({ id }) => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [my, data] = await Promise.all([
+      const [my, data, hist] = await Promise.all([
         getMyRating(),
         tab === 'track' ? getTrackRating(user?.track || undefined) : getAllRating(),
+        getPointsHistory().catch(() => ({ items: [] })),
       ]);
       setMyPos(my);
       setRating(data);
+      setHistory(hist?.items || []);
     } catch (e) {
       console.error('Rating load error:', e);
     } finally {
@@ -140,6 +143,33 @@ export const Rating: React.FC<Props> = ({ id }) => {
               </div>
             );
           })
+        )}
+
+        {history.length > 0 && (
+          <>
+            <div style={{
+              fontSize: 10, fontWeight: 700, color: '#888',
+              textTransform: 'uppercase', letterSpacing: '0.07em', marginTop: 8,
+            }}>
+              История баллов
+            </div>
+            {history.slice(0, 10).map((h: any) => (
+              <Card key={h.id} style={{ padding: '7px 11px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ fontSize: 10, color: '#555' }}>{h.source}</div>
+                  <div style={{
+                    fontSize: 10, fontWeight: 700,
+                    color: h.points >= 0 ? '#0f6e56' : '#e74c3c',
+                  }}>
+                    {h.points >= 0 ? '+' : ''}{h.points} б.
+                  </div>
+                </div>
+                {h.comment && (
+                  <div style={{ fontSize: 8, color: '#aaa', marginTop: 2 }}>{h.comment}</div>
+                )}
+              </Card>
+            ))}
+          </>
         )}
       </Div>
     </Panel>

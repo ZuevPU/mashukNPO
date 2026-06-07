@@ -6,7 +6,9 @@ import 'dotenv/config';
 const connectionString = process.env.DATABASE_URL!;
 const client = postgres(connectionString, {
   ssl: { rejectUnauthorized: false },
-  connect_timeout: 10,
-  idle_timeout: 20,
+  connect_timeout: 30,
+  idle_timeout: 0,
+  max: 1,
+  prepare: false,
 });
 export const db = drizzle(client, { schema });

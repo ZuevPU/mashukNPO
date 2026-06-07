@@ -37,6 +37,13 @@ export const Home: React.FC<Props> = ({ id, onNavigate }) => {
     { id: 'questions', icon: '💬', title: 'Вопросы', subtitle: 'Вопросы рефлексии', bg: '#e2f8f3' },
     { id: 'tasks', icon: '⭐', title: 'Задания', subtitle: 'Практические задания', bg: '#fff5e8' },
     { id: 'exchange', icon: '💡', title: 'Обмен опытом', subtitle: 'Вопросы и ответы', bg: '#e2f8f3' },
+    { id: 'rating', icon: '🏆', title: 'Рейтинг', subtitle: myRating?.trackPosition
+      ? `${myRating.trackPosition} место в треке`
+      : 'Мои баллы и позиция', bg: '#fff0e8' },
+    { id: 'checkins', icon: '💚', title: 'Чекин состояния', subtitle: 'Эмоции и энергия', bg: '#e8fff0' },
+    { id: 'nfoDay', icon: '📝', title: 'Вопрос дня', subtitle: 'Рефлексия дня', bg: '#fce7f3' },
+    { id: 'diagnostic', icon: '🔍', title: 'Самодиагностика', subtitle: 'Оценка компетенций', bg: '#f0eeff' },
+    { id: 'settings', icon: '⚙️', title: 'Настройки', subtitle: 'Профиль и уведомления', bg: '#f5f5f5' },
   ];
 
   if (user?.role === 'admin') {
@@ -182,7 +189,10 @@ export const Home: React.FC<Props> = ({ id, onNavigate }) => {
           Мой прогресс
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-          <Card style={{ padding: '10px 11px' }}>
+          <Card
+            style={{ padding: '10px 11px', cursor: 'pointer' }}
+            onClick={() => onNavigate('rating')}
+          >
             <div style={{ fontSize: 18, marginBottom: 4 }}>🏆</div>
             <div style={{ fontSize: 16, fontWeight: 700, color: '#3b4ec0' }}>
               {user?.points || 0} б.
@@ -200,7 +210,10 @@ export const Home: React.FC<Props> = ({ id, onNavigate }) => {
               }} />
             </div>
           </Card>
-          <Card style={{ padding: '10px 11px' }}>
+          <Card
+            style={{ padding: '10px 11px', cursor: 'pointer' }}
+            onClick={() => onNavigate('reflectionLevel')}
+          >
             <div style={{ fontSize: 18, marginBottom: 4 }}>🧠</div>
             <div style={{ fontSize: 16, fontWeight: 700, color: '#3b4ec0' }}>
               Ур. {user?.reflectionLevel || 1}

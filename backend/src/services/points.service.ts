@@ -32,12 +32,17 @@ export const REFLECTION_LEVEL_THRESHOLDS = [
 /**
  * Рассчитать уровень рефлексии на основе накопленных баллов.
  */
-export function calculateReflectionLevel(reflectionPoints: number): number {
+export async function calculateReflectionLevel(reflectionPoints: number): Promise<number> {
+  const { getReflectionLevelThresholds, calculateLevelFromThresholds } = await import('./settings.service.js');
+  const thresholds = await getReflectionLevelThresholds();
+  return calculateLevelFromThresholds(reflectionPoints, thresholds);
+}
+
+/** Синхронный расчёт с дефолтными порогами (для обратной совместимости). */
+export function calculateReflectionLevelSync(reflectionPoints: number): number {
   let level = 1;
   for (const threshold of REFLECTION_LEVEL_THRESHOLDS) {
-    if (reflectionPoints >= threshold.minPoints) {
-      level = threshold.level;
-    }
+    if (reflectionPoints >= threshold.minPoints) level = threshold.level;
   }
   return level;
 }
@@ -97,7 +102,7 @@ export async function awardPoints(params: {
 
     if (user) {
       const newReflectionPoints = user.reflectionPoints + pointsAmount;
-      const newLevel = calculateReflectionLevel(newReflectionPoints);
+      const newLevel = await calculateReflectionLevel(newReflectionPoints);
 
       await db.update(users)
         .set({
@@ -109,7 +114,7 @@ export async function awardPoints(params: {
         .where(eq(users.id, userId));
 
       // Если уровень повысился — отправляем push-уведомление
-      if (newLevel > calculateReflectionLevel(user.reflectionPoints)) {
+      if (newLevel > calculateReflectionLevelSync(user.reflectionPoints)) {
         // Асинхронно отправляем уведомление (не блокируем ответ)
         try {
           const { notifyReflectionLevelUp } = await import('./notifications.service.js');

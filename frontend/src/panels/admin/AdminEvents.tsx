@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Panel, PanelHeader, Card, Div, Text, Button, Input, FormLayout, FormItem } from '@vkontakte/vkui';
-import { getEvents, getMyProfile } from '../../api/client';
+import { getEvents, adminCreateEvent, adminDeleteEvent } from '../../api/client';
 
 export const AdminEvents: React.FC<{ id: string }> = ({ id }) => {
   const [events, setEvents] = useState<any[]>([]);
@@ -29,11 +29,7 @@ export const AdminEvents: React.FC<{ id: string }> = ({ id }) => {
     if (!startTime || !endTime) return;
 
     try {
-      await fetch('/api/admin/events', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, startTime, endTime }),
-      });
+      await adminCreateEvent({ title, startTime, endTime });
       loadEvents();
     } catch (e) {
       console.error('Add event error:', e);
@@ -43,7 +39,7 @@ export const AdminEvents: React.FC<{ id: string }> = ({ id }) => {
   const handleDeleteEvent = async (id: number) => {
     if (!confirm('Удалить событие?')) return;
     try {
-      await fetch(`/api/admin/events/${id}`, { method: 'DELETE' });
+      await adminDeleteEvent(id);
       setEvents((prev) => prev.filter((e) => e.id !== id));
     } catch (e) {
       console.error('Delete event error:', e);

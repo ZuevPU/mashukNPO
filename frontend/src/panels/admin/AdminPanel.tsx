@@ -1,10 +1,21 @@
 import React from 'react';
-import { Panel, PanelHeader, Card, Div, Text } from '@vkontakte/vkui';
+import { Panel, PanelHeader, Card, Div, Text, Button } from '@vkontakte/vkui';
+import { adminExportCsv } from '../../api/client';
 
 interface Props {
   id: string;
   onNavigate: (panel: string) => void;
 }
+
+const EXPORT_ENTITIES = [
+  { id: 'users', label: 'Участники' },
+  { id: 'events', label: 'Расписание' },
+  { id: 'reflections', label: 'Рефлексия' },
+  { id: 'tasks', label: 'Задания' },
+  { id: 'exchange', label: 'Обмен опытом' },
+  { id: 'rating', label: 'Рейтинг' },
+  { id: 'checkins', label: 'Чекины' },
+];
 
 export const AdminPanel: React.FC<Props> = ({ id, onNavigate }) => {
   const sections = [
@@ -18,9 +29,25 @@ export const AdminPanel: React.FC<Props> = ({ id, onNavigate }) => {
     { id: 'adminSettings', icon: '⚙️', title: 'Настройки', desc: 'Баллы, слоты', bg: '#f5f5f5' },
   ];
 
+  const handleExport = async (entity: string) => {
+    try {
+      const res = await adminExportCsv(entity);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${entity}-export.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error('Export error:', e);
+      alert('Ошибка выгрузки CSV');
+    }
+  };
+
   return (
     <Panel id={id}>
-      <PanelHeader>⚙️ Админ-панель</PanelHeader>
+      <PanelHeader>Админ-панель</PanelHeader>
       <Div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
         <div style={{
           fontSize: 10, fontWeight: 700, color: '#888',
@@ -51,6 +78,25 @@ export const AdminPanel: React.FC<Props> = ({ id, onNavigate }) => {
             <div style={{ fontSize: 15, color: '#ddd' }}>›</div>
           </Card>
         ))}
+
+        <div style={{
+          fontSize: 10, fontWeight: 700, color: '#888',
+          textTransform: 'uppercase', letterSpacing: '0.07em', margin: '8px 0 2px',
+        }}>
+          Выгрузка CSV
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          {EXPORT_ENTITIES.map((e) => (
+            <Button
+              key={e.id}
+              size="s"
+              mode="outline"
+              onClick={() => handleExport(e.id)}
+            >
+              {e.label}
+            </Button>
+          ))}
+        </div>
       </Div>
     </Panel>
   );
